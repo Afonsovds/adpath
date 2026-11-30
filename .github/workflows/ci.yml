@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -v
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: a clean domain has no attack path
+        run: |
+          adpath generate -o clean.json --size medium --misconfigs 0
+          adpath analyze clean.json --fail-on-exposed
+      - name: a domain with planted mistakes is flagged
+        run: |
+          adpath generate -o vulnerable.json --size medium --seed 7
+          if adpath analyze vulnerable.json --fail-on-exposed > /dev/null; then echo "expected exposed users"; exit 1; fi
